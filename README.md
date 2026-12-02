@@ -248,7 +248,8 @@ npm run clean
 As variáveis documentadas em `.env.example` estão separadas por escopo de exposição (nunca inclua secrets ou credenciais reais em arquivos versionados; `.env*` e arquivos de chaves/service accounts são ignorados no `.gitignore`, mantendo `!.env.example`):
 
 ### Backend (somente servidor — nunca prefixar com `VITE_`)
-- `DATABASE_URL` *(obrigatória para API e migrations)*: string de conexão PostgreSQL/Neon com TLS (ex.: `sslmode=require`), usada em `server/db.ts`.
+- `DATABASE_URL` *(obrigatória para API e migrations)*: string de conexão PostgreSQL/Neon com TLS (`sslmode=require`), usada em `server/db.ts`. Em produção/Vercel com Neon, utilize a connection string *pooled* (`-pooler`).
+- `PG_POOL_MAX` *(opcional; inteiro `1..20`)*: limite máximo de conexões do pool PostgreSQL por instância (`server/db.ts`). Quando omitida/vazia, usa `10` em execução standalone/desenvolvimento e `3` por instância aquecida na Vercel (`VERCEL === '1'`).
 - `FIREBASE_PROJECT_ID` *(opcional; padrão `supportdesk-lite-fa2b3`)*: ID do projeto Firebase verificado pelo Firebase Admin SDK (`server/lib/firebaseAdmin.ts`).
 - `PORT` *(opcional; padrão `3000`)*: porta HTTP válida entre `1` e `65535` (`server.ts`).
 - `NODE_ENV` *(opcional; `"development"` ou `"production"`)*: em `"production"`, serve `dist/`, desativa Vite e ativa cabeçalhos de produção.
@@ -276,7 +277,7 @@ As variáveis documentadas em `.env.example` estão separadas por escopo de expo
 
 ### Limitações de Segurança Conhecidas
 - **Sem certificação formal ou pentest:** este projeto não passou por *penetration testing* externo ou certificação formal de segurança.
-- **Proxy reverso e `MemoryStore`:** `trust proxy` está configurado como `false` e o rate limiter usa armazenamento em memória por processo; em plataformas com proxy reverso compartilhado (como Cloud Run/Render), todas as requisições podem compartilhar o IP do proxy até que `trust proxy` seja ajustado exatamente para a topologia de saltos do provedor.
+- **Proxy reverso e `MemoryStore`:** em desenvolvimento e no servidor standalone (`server.ts`), `trust proxy` permanece `false`. No entrypoint serverless da Vercel (`server/vercel.ts` / `api/index.js`), `trust proxy` é configurado explicitamente como `1` (um salto) apenas quando `VERCEL === '1'` — nunca `trust proxy = true`. O comportamento exato do proxy reverso e da extração de IP na Vercel ainda requer validação em **Preview Deployment**; além disso, o `MemoryStore` do `express-rate-limit` permanece local por instância em memória.
 - **CSP:** `Content-Security-Policy` está desabilitado (`contentSecurityPolicy: false`) aguardando inventário definitivo de origens de produção.
 
 ---

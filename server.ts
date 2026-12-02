@@ -12,15 +12,9 @@ import express, {
   type Request,
   type Response,
 } from 'express';
+import { createApiApp } from './server/app.ts';
 import { runMigrations } from './server/migrate.ts';
-import {
-  createGroupRateLimiter,
-  createHelmetMiddleware,
-  type RateLimitOverrides,
-} from './server/middleware/security.ts';
-import { authRouter } from './server/routes/auth.ts';
-import { meRouter } from './server/routes/me.ts';
-import { ticketsRouter } from './server/routes/tickets.ts';
+import type { RateLimitOverrides } from './server/middleware/security.ts';
 
 const HOST = '0.0.0.0';
 const DEFAULT_PORT = 3000;
@@ -67,57 +61,13 @@ export async function createServerApp(
 }> {
   const isProduction =
     options?.isProduction ?? process.env.NODE_ENV === 'production';
-  const app = express();
+  const app = createApiApp({
+    isProduction,
+    enableHsts: options?.enableHsts,
+    rateLimits: options?.rateLimits,
+    trustProxy: false,
+  });
   const httpServer = options?.httpServer ?? createHttpServer(app);
-
-  app.disable('x-powered-by');
-  app.set('trust proxy', false);
-  app.use(
-    createHelmetMiddleware({
-      isProduction,
-      enableHsts: options?.enableHsts,
-    })
-  );
-
-  app.use(express.json({ limit: '64kb' }));
-  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
-    if (err instanceof SyntaxError && 'body' in err) {
-      res.setHeader('Cache-Control', 'no-store');
-      res.status(400).json({ error: 'Invalid JSON payload.' });
-      return;
-    }
-    next(err);
-  });
-
-  app.get('/api/health', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({
-      ok: true,
-      service: 'supportdesk-lite',
-      timestamp: new Date().toISOString(),
-    });
-  });
-
-  app.use(
-    '/api/auth/verify',
-    createGroupRateLimiter('authVerify', options?.rateLimits?.authVerify)
-  );
-  app.use('/api/auth', authRouter);
-  app.use(
-    '/api/me',
-    createGroupRateLimiter('meSync', options?.rateLimits?.meSync),
-    meRouter
-  );
-  app.use(
-    '/api/tickets',
-    createGroupRateLimiter('tickets', options?.rateLimits?.tickets),
-    ticketsRouter
-  );
-
-  app.use('/api', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(404).json({ error: 'API route not found' });
-  });
 
   if (isProduction) {
     const distDir = options?.distDir ?? path.resolve(process.cwd(), 'dist');
